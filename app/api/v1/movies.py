@@ -1,15 +1,31 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.depends import get_movie_service
+from app.schemas.common import PaginatedResponse
 from app.schemas.movie import MovieCreate, MovieResponse, MovieUpdate
 from app.services.movie import MovieService
 
 router = APIRouter(prefix="/movies", tags=["movies"])
 
 
-@router.get("", response_model=list[MovieResponse])
-async def get_movies(service: MovieService = Depends(get_movie_service)):
-    return await service.get_movies()
+@router.get("", response_model=PaginatedResponse[MovieResponse])
+async def get_movies(
+    genre: str | None = None,
+    release_year: int | None = Query(default=None, ge=1888, le=2100),
+    min_rating: float | None = Query(default=None, ge=0, le=10),
+    search: str | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    service: MovieService = Depends(get_movie_service),
+):
+    return await service.get_movies(
+        genre=genre,
+        release_year=release_year,
+        min_rating=min_rating,
+        search=search,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/{movie_id}", response_model=MovieResponse)

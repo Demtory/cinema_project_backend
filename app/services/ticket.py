@@ -50,8 +50,25 @@ class TicketService:
         price = price * Decimal(100 - discount_percent) / Decimal(100)
         return price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    async def get_tickets(self) -> list[Ticket]:
-        return await self.ticket_repo.get_all()
+    async def get_tickets(
+        self,
+        session_id: int | None = None,
+        status: TicketStatus | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict:
+        items, total = await self.ticket_repo.get_all(
+            session_id=session_id,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+        return {
+            "items": items,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
 
     async def get_ticket(self, ticket_id: int) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)

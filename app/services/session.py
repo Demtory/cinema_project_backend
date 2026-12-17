@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.models.session import Session
 from app.repositories.movie import MovieRepository
@@ -21,8 +21,44 @@ class SessionService:
         self.movie_repo = movie_repo
         self.ticket_repo = ticket_repo
 
-    async def get_sessions(self) -> list[Session]:
-        return await self.session_repo.get_all()
+    @staticmethod
+    def _to_utc(value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    async def get_sessions(
+        self,
+        movie_id: int | None = None,
+        hall_name: str | None = None,
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict:
+        clean_hall = hall_name.strip() if hall_name and hall_name.strip() else None
+        utc_from = self._to_utc(date_from)
+        utc_to = self._to_utc(date_to)
+
+        if utc_from is not None and utc_to is not None and utc_from > utc_to:
+            raise BadRequestError("date_from не может быть позже date_to")
+
+        items, total = await self.session_repo.get_all(
+            movie_id=movie_id,
+            hall_name=clean_hall,
+            date_from=utc_from,
+            date_to=utc_to,
+            limit=limit,
+            offset=offset,
+        )
+        return {
+            "items": items,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
 
     async def get_session(self, session_id: int) -> Session:
         session = await self.session_repo.get_by_id(session_id)

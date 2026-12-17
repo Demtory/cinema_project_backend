@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.movie import Movie
@@ -9,9 +9,38 @@ class MovieRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_all(self) -> list[Movie]:
-        result = await self.db.scalars(select(Movie).order_by(Movie.id))
-        return list(result.all())
+    async def get_all(
+        self,
+        genre: str | None = None,
+        release_year: int | None = None,
+        min_rating: float | None = None,
+        search: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[list[Movie], int]:
+        conditions = []
+
+        if genre:
+            conditions.append(func.lower(Movie.genre) == genre.lower())
+        if release_year is not None:
+            conditions.append(Movie.release_year == release_year)
+        if min_rating is not None:
+            conditions.append(Movie.imdb_rating >= min_rating)
+        if search:
+            conditions.append(Movie.title.ilike(f"%{search}%"))
+
+        total = await self.db.scalar(
+            select(func.count(Movie.id)).where(*conditions)
+        )
+        stmt = (
+            select(Movie)
+            .where(*conditions)
+            .order_by(Movie.id)
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await self.db.scalars(stmt)
+        return list(result.all()), total or 0
 
     async def get_by_id(self, movie_id: int) -> Movie | None:
         return await self.db.get(Movie, movie_id)

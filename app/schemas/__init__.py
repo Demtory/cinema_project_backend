@@ -1,3 +1,4 @@
+from app.schemas.common import PaginatedResponse
 from app.schemas.movie import MovieCreate, MovieResponse, MovieUpdate
 from app.schemas.session import (
     SessionCreate,
@@ -14,6 +15,7 @@ from app.schemas.ticket import (
 )
 
 __all__ = [
+    "PaginatedResponse",
     "MovieCreate",
     "MovieUpdate",
     "MovieResponse",

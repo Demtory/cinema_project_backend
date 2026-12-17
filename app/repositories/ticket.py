@@ -1,21 +1,44 @@
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import ConflictError
 from app.models.ticket import Ticket
 from app.schemas.ticket import DiscountType, TicketStatus
-from app.core.exceptions import ConflictError
 
 
 class TicketRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_all(self) -> list[Ticket]:
-        result = await self.db.scalars(select(Ticket).order_by(Ticket.id))
-        return list(result.all())
+    async def get_all(
+        self,
+        session_id: int | None = None,
+        status: TicketStatus | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[list[Ticket], int]:
+        conditions = []
+
+        if session_id is not None:
+            conditions.append(Ticket.session_id == session_id)
+        if status is not None:
+            conditions.append(Ticket.status == status.value)
+
+        total = await self.db.scalar(
+            select(func.count(Ticket.id)).where(*conditions)
+        )
+        stmt = (
+            select(Ticket)
+            .where(*conditions)
+            .order_by(Ticket.id)
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await self.db.scalars(stmt)
+        return list(result.all()), total or 0
 
     async def get_by_id(self, ticket_id: int) -> Ticket | None:
         return await self.db.get(Ticket, ticket_id)

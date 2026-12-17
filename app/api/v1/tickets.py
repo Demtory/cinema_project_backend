@@ -1,15 +1,27 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.depends import get_ticket_service
-from app.schemas.ticket import TicketCreate, TicketResponse, TicketUpdate
+from app.schemas.common import PaginatedResponse
+from app.schemas.ticket import TicketCreate, TicketResponse, TicketStatus, TicketUpdate
 from app.services.ticket import TicketService
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
 
-@router.get("", response_model=list[TicketResponse])
-async def get_tickets(service: TicketService = Depends(get_ticket_service)):
-    return await service.get_tickets()
+@router.get("", response_model=PaginatedResponse[TicketResponse])
+async def get_tickets(
+    session_id: int | None = Query(default=None, ge=1),
+    status_filter: TicketStatus | None = Query(default=None, alias="status"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    service: TicketService = Depends(get_ticket_service),
+):
+    return await service.get_tickets(
+        session_id=session_id,
+        status=status_filter,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/{ticket_id}", response_model=TicketResponse)

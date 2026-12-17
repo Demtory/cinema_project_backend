@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -10,11 +12,38 @@ class SessionRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_all(self) -> list[Session]:
-        result = await self.db.scalars(
-            select(Session).order_by(Session.start_time, Session.id)
+    async def get_all(
+        self,
+        movie_id: int | None = None,
+        hall_name: str | None = None,
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[list[Session], int]:
+        conditions = []
+
+        if movie_id is not None:
+            conditions.append(Session.movie_id == movie_id)
+        if hall_name:
+            conditions.append(func.lower(Session.hall_name) == hall_name.lower())
+        if date_from is not None:
+            conditions.append(Session.start_time >= date_from)
+        if date_to is not None:
+            conditions.append(Session.start_time <= date_to)
+
+        total = await self.db.scalar(
+            select(func.count(Session.id)).where(*conditions)
         )
-        return list(result.all())
+        stmt = (
+            select(Session)
+            .where(*conditions)
+            .order_by(Session.start_time, Session.id)
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await self.db.scalars(stmt)
+        return list(result.all()), total or 0
 
     async def get_by_id(self, session_id: int) -> Session | None:
         return await self.db.get(Session, session_id)
