@@ -1,14 +1,22 @@
 from fastapi import Depends
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.exceptions import UnauthorizedError
+from app.core.security import decode_access_token
+from app.models.user import User
 from app.repositories.movie import MovieRepository
 from app.repositories.session import SessionRepository
 from app.repositories.ticket import TicketRepository
 from app.repositories.user import UserRepository
+from app.services.auth import AuthService
 from app.services.movie import MovieService
 from app.services.session import SessionService
 from app.services.ticket import TicketService
+from app.services.user import UserService
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 
 def get_user_repo(db: AsyncSession = Depends(get_db)) -> UserRepository:
@@ -25,6 +33,18 @@ def get_session_repo(db: AsyncSession = Depends(get_db)) -> SessionRepository:
 
 def get_ticket_repo(db: AsyncSession = Depends(get_db)) -> TicketRepository:
     return TicketRepository(db)
+
+
+def get_auth_service(
+    user_repo: UserRepository = Depends(get_user_repo),
+) -> AuthService:
+    return AuthService(user_repo=user_repo)
+
+
+def get_user_service(
+    user_repo: UserRepository = Depends(get_user_repo),
+) -> UserService:
+    return UserService(user_repo=user_repo)
 
 
 def get_movie_service(
@@ -48,10 +68,23 @@ def get_session_service(
 def get_ticket_service(
     ticket_repo: TicketRepository = Depends(get_ticket_repo),
     session_repo: SessionRepository = Depends(get_session_repo),
-    user_repo: UserRepository = Depends(get_user_repo),
 ) -> TicketService:
     return TicketService(
         ticket_repo=ticket_repo,
         session_repo=session_repo,
-        user_repo=user_repo,
     )
+
+
+async def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    user_repo: UserRepository = Depends(get_user_repo),
+) -> User:
+    payload = decode_access_token(token)
+    user_id = payload.get("user_id")
+    if user_id is None:
+        raise UnauthorizedError("Невалидный токен")
+
+    user = await user_repo.get_by_id(user_id)
+    if not user:
+        raise UnauthorizedError("Пользователь не найден")
+    return user

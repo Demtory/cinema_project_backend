@@ -20,7 +20,6 @@ class TicketCreate(BaseModel):
     session_id: int = Field(..., ge=1)
     seat_number: int = Field(..., ge=1)
     discount_type: DiscountType = DiscountType.NONE
-    user_id: int = Field(default=1, ge=1)
 
 
 class TicketUpdate(BaseModel):

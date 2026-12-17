@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.core.depends import get_movie_service
+from app.core.depends import get_current_user, get_movie_service
+from app.models.user import User
 from app.schemas.common import PaginatedResponse
 from app.schemas.movie import MovieCreate, MovieResponse, MovieUpdate
 from app.services.movie import MovieService
@@ -36,6 +37,7 @@ async def get_movie(movie_id: int, service: MovieService = Depends(get_movie_ser
 @router.post("", response_model=MovieResponse, status_code=status.HTTP_201_CREATED)
 async def create_movie(
     data: MovieCreate,
+    _: User = Depends(get_current_user),
     service: MovieService = Depends(get_movie_service),
 ):
     return await service.create_movie(data)
@@ -45,6 +47,7 @@ async def create_movie(
 async def update_movie(
     movie_id: int,
     data: MovieUpdate,
+    _: User = Depends(get_current_user),
     service: MovieService = Depends(get_movie_service),
 ):
     return await service.update_movie(movie_id, data)
@@ -53,6 +56,7 @@ async def update_movie(
 @router.delete("/{movie_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_movie(
     movie_id: int,
+    _: User = Depends(get_current_user),
     service: MovieService = Depends(get_movie_service),
 ):
     await service.delete_movie(movie_id)

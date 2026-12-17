@@ -17,6 +17,7 @@ class TicketRepository:
         self,
         session_id: int | None = None,
         status: TicketStatus | None = None,
+        user_id: int | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> tuple[list[Ticket], int]:
@@ -26,6 +27,8 @@ class TicketRepository:
             conditions.append(Ticket.session_id == session_id)
         if status is not None:
             conditions.append(Ticket.status == status.value)
+        if user_id is not None:
+            conditions.append(Ticket.user_id == user_id)
 
         total = await self.db.scalar(
             select(func.count(Ticket.id)).where(*conditions)

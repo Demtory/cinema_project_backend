@@ -1,3 +1,4 @@
+from app.schemas.auth import TokenResponse
 from app.schemas.common import PaginatedResponse
 from app.schemas.movie import MovieCreate, MovieResponse, MovieUpdate
 from app.schemas.session import (
@@ -13,9 +14,15 @@ from app.schemas.ticket import (
     TicketStatus,
     TicketUpdate,
 )
+from app.schemas.user import UserCreate, UserResponse, UserRole, UserUpdate
 
 __all__ = [
+    "TokenResponse",
     "PaginatedResponse",
+    "UserRole",
+    "UserCreate",
+    "UserUpdate",
+    "UserResponse",
     "MovieCreate",
     "MovieUpdate",
     "MovieResponse",

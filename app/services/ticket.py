@@ -1,17 +1,16 @@
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.models.ticket import Ticket
 from app.repositories.session import SessionRepository
 from app.repositories.ticket import TicketRepository
-from app.repositories.user import UserRepository
 from app.schemas.ticket import (
     DiscountType,
     TicketCreate,
     TicketStatus,
     TicketUpdate,
 )
-from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 
 WEEKEND_SURCHARGE_PERCENT = 20
 
@@ -28,11 +27,9 @@ class TicketService:
         self,
         ticket_repo: TicketRepository,
         session_repo: SessionRepository,
-        user_repo: UserRepository,
     ):
         self.ticket_repo = ticket_repo
         self.session_repo = session_repo
-        self.user_repo = user_repo
 
     @staticmethod
     def compute_price(
@@ -54,12 +51,14 @@ class TicketService:
         self,
         session_id: int | None = None,
         status: TicketStatus | None = None,
+        user_id: int | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> dict:
         items, total = await self.ticket_repo.get_all(
             session_id=session_id,
             status=status,
+            user_id=user_id,
             limit=limit,
             offset=offset,
         )
@@ -70,17 +69,15 @@ class TicketService:
             "offset": offset,
         }
 
-    async def get_ticket(self, ticket_id: int) -> Ticket:
+    async def get_ticket(self, ticket_id: int, current_user_id: int) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
+        if ticket.user_id != current_user_id:
+            raise ForbiddenError("Нет доступа к чужому билету")
         return ticket
 
-    async def book_ticket(self, data: TicketCreate) -> Ticket:
-        user = await self.user_repo.get_by_id(data.user_id)
-        if not user:
-            raise NotFoundError(f"Пользователь с id {data.user_id} не найден")
-
+    async def book_ticket(self, data: TicketCreate, user_id: int) -> Ticket:
         session = await self.session_repo.get_by_id(data.session_id)
         if not session:
             raise NotFoundError(f"Сеанс с id {data.session_id} не найден")
@@ -110,17 +107,24 @@ class TicketService:
 
         return await self.ticket_repo.create(
             session_id=data.session_id,
-            user_id=data.user_id,
+            user_id=user_id,
             seat_number=data.seat_number,
             discount_type=data.discount_type,
             final_price=final_price,
             status=TicketStatus.BOOKED,
         )
 
-    async def update_ticket(self, ticket_id: int, data: TicketUpdate) -> Ticket:
+    async def update_ticket(
+        self,
+        ticket_id: int,
+        data: TicketUpdate,
+        current_user_id: int,
+    ) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
+        if ticket.user_id != current_user_id:
+            raise ForbiddenError("Нет доступа к чужому билету")
 
         session = await self.session_repo.get_by_id(ticket.session_id)
         if not session:
@@ -164,7 +168,11 @@ class TicketService:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
         return updated
 
-    async def delete_ticket(self, ticket_id: int) -> None:
-        deleted = await self.ticket_repo.delete(ticket_id)
-        if not deleted:
+    async def delete_ticket(self, ticket_id: int, current_user_id: int) -> None:
+        ticket = await self.ticket_repo.get_by_id(ticket_id)
+        if not ticket:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
+        if ticket.user_id != current_user_id:
+            raise ForbiddenError("Нет доступа к чужому билету")
+
+        await self.ticket_repo.delete(ticket_id)
