@@ -1,14 +1,23 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+import app.models  # noqa: F401
 from app.api.v1 import v1_router
-from app.services.exceptions import ServiceError
+from app.core.database import Base, engine
+from app.core.exceptions import ServiceError
 
-app = FastAPI(
-    title="Cinema Project Backend",
-    description="REST API для кинотеатра: фильмы, сеансы, бронирование билетов и расчёт стоимости",
-    version="0.1.0",
-)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+    await engine.dispose()
+
+
+app = FastAPI(title="Cinema Project Backend", lifespan=lifespan)
 
 
 @app.exception_handler(ServiceError)

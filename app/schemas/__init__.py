@@ -7,8 +7,6 @@ from app.schemas.session import (
 )
 from app.schemas.ticket import (
     DiscountType,
-    PriceCalculationRequest,
-    PriceCalculationResponse,
     TicketCreate,
     TicketResponse,
     TicketStatus,
@@ -28,6 +26,4 @@ __all__ = [
     "TicketCreate",
     "TicketUpdate",
     "TicketResponse",
-    "PriceCalculationRequest",
-    "PriceCalculationResponse",
 ]

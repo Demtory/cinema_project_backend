@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta
 
+from app.models.session import Session
 from app.repositories.movie import MovieRepository
-from app.repositories.session import SessionRecord, SessionRepository
+from app.repositories.session import SessionRepository
 from app.repositories.ticket import TicketRepository
 from app.schemas.session import SessionCreate, SessionSeatsResponse, SessionUpdate
-from app.services.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 
 CLEANING_BUFFER_MINUTES = 15
 
@@ -20,16 +21,16 @@ class SessionService:
         self.movie_repo = movie_repo
         self.ticket_repo = ticket_repo
 
-    async def get_sessions(self) -> list[SessionRecord]:
+    async def get_sessions(self) -> list[Session]:
         return await self.session_repo.get_all()
 
-    async def get_session(self, session_id: int) -> SessionRecord:
+    async def get_session(self, session_id: int) -> Session:
         session = await self.session_repo.get_by_id(session_id)
         if not session:
             raise NotFoundError(f"Сеанс с id {session_id} не найден")
         return session
 
-    async def create_session(self, data: SessionCreate) -> SessionRecord:
+    async def create_session(self, data: SessionCreate) -> Session:
         movie = await self.movie_repo.get_by_id(data.movie_id)
         if not movie:
             raise NotFoundError(f"Фильм с id {data.movie_id} не найден")
@@ -41,7 +42,7 @@ class SessionService:
         )
         return await self.session_repo.create(data)
 
-    async def update_session(self, session_id: int, data: SessionUpdate) -> SessionRecord:
+    async def update_session(self, session_id: int, data: SessionUpdate) -> Session:
         existing = await self.session_repo.get_by_id(session_id)
         if not existing:
             raise NotFoundError(f"Сеанс с id {session_id} не найден")
@@ -71,12 +72,9 @@ class SessionService:
         return updated
 
     async def delete_session(self, session_id: int) -> None:
-        session = await self.session_repo.get_by_id(session_id)
-        if not session:
+        deleted = await self.session_repo.delete(session_id)
+        if not deleted:
             raise NotFoundError(f"Сеанс с id {session_id} не найден")
-
-        await self.ticket_repo.delete_by_session_id(session_id)
-        await self.session_repo.delete(session_id)
 
     async def get_session_seats(self, session_id: int) -> SessionSeatsResponse:
         session = await self.get_session(session_id)
@@ -110,8 +108,7 @@ class SessionService:
             if exclude_session_id is not None and other.id == exclude_session_id:
                 continue
 
-            other_movie = await self.movie_repo.get_by_id(other.movie_id)
-            other_duration = other_movie.duration_minutes if other_movie else 0
+            other_duration = other.movie.duration_minutes if other.movie else 0
             other_end = other.start_time + timedelta(
                 minutes=other_duration + CLEANING_BUFFER_MINUTES
             )

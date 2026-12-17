@@ -1,16 +1,17 @@
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
+from app.models.ticket import Ticket
 from app.repositories.session import SessionRepository
-from app.repositories.ticket import TicketRecord, TicketRepository
+from app.repositories.ticket import TicketRepository
+from app.repositories.user import UserRepository
 from app.schemas.ticket import (
     DiscountType,
-    PriceCalculationResponse,
     TicketCreate,
     TicketStatus,
     TicketUpdate,
 )
-from app.services.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 
 WEEKEND_SURCHARGE_PERCENT = 20
 
@@ -27,62 +28,42 @@ class TicketService:
         self,
         ticket_repo: TicketRepository,
         session_repo: SessionRepository,
+        user_repo: UserRepository,
     ):
         self.ticket_repo = ticket_repo
         self.session_repo = session_repo
+        self.user_repo = user_repo
 
     @staticmethod
     def compute_price(
         base_price: Decimal,
         start_time: datetime,
         discount_type: DiscountType,
-    ) -> tuple[bool, int, int, Decimal]:
+    ) -> Decimal:
         is_weekend = start_time.weekday() >= 5
-        weekend_percent = WEEKEND_SURCHARGE_PERCENT if is_weekend else 0
         discount_percent = DISCOUNT_PERCENTS[discount_type]
 
         price = base_price
         if is_weekend:
-            price = price * Decimal(100 + weekend_percent) / Decimal(100)
+            price = price * Decimal(100 + WEEKEND_SURCHARGE_PERCENT) / Decimal(100)
 
         price = price * Decimal(100 - discount_percent) / Decimal(100)
-        final_price = price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-        return is_weekend, weekend_percent, discount_percent, final_price
-
-    async def get_tickets(self) -> list[TicketRecord]:
+    async def get_tickets(self) -> list[Ticket]:
         return await self.ticket_repo.get_all()
 
-    async def get_ticket(self, ticket_id: int) -> TicketRecord:
+    async def get_ticket(self, ticket_id: int) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
         return ticket
 
-    async def calculate_price(
-        self, session_id: int, discount_type: DiscountType
-    ) -> PriceCalculationResponse:
-        session = await self.session_repo.get_by_id(session_id)
-        if not session:
-            raise NotFoundError(f"Сеанс с id {session_id} не найден")
+    async def book_ticket(self, data: TicketCreate) -> Ticket:
+        user = await self.user_repo.get_by_id(data.user_id)
+        if not user:
+            raise NotFoundError(f"Пользователь с id {data.user_id} не найден")
 
-        is_weekend, weekend_percent, discount_percent, final_price = self.compute_price(
-            base_price=session.base_price,
-            start_time=session.start_time,
-            discount_type=discount_type,
-        )
-
-        return PriceCalculationResponse(
-            session_id=session.id,
-            base_price=session.base_price,
-            is_weekend=is_weekend,
-            weekend_surcharge_percent=weekend_percent,
-            discount_type=discount_type,
-            discount_percent=discount_percent,
-            final_price=final_price,
-        )
-
-    async def book_ticket(self, data: TicketCreate) -> TicketRecord:
         session = await self.session_repo.get_by_id(data.session_id)
         if not session:
             raise NotFoundError(f"Сеанс с id {data.session_id} не найден")
@@ -104,7 +85,7 @@ class TicketService:
                 f"Место {data.seat_number} на сеанс {data.session_id} уже занято"
             )
 
-        _, _, _, final_price = self.compute_price(
+        final_price = self.compute_price(
             base_price=session.base_price,
             start_time=session.start_time,
             discount_type=data.discount_type,
@@ -119,7 +100,7 @@ class TicketService:
             status=TicketStatus.BOOKED,
         )
 
-    async def update_ticket(self, ticket_id: int, data: TicketUpdate) -> TicketRecord:
+    async def update_ticket(self, ticket_id: int, data: TicketUpdate) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
@@ -149,7 +130,7 @@ class TicketService:
                     f"Место {data.seat_number} на сеанс {ticket.session_id} уже занято"
                 )
 
-        _, _, _, final_price = self.compute_price(
+        final_price = self.compute_price(
             base_price=session.base_price,
             start_time=session.start_time,
             discount_type=data.discount_type,

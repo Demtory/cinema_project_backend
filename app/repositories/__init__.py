@@ -1,12 +1,11 @@
-from app.repositories.movie import MovieRecord, MovieRepository
-from app.repositories.session import SessionRecord, SessionRepository
-from app.repositories.ticket import TicketRecord, TicketRepository
+from app.repositories.movie import MovieRepository
+from app.repositories.session import SessionRepository
+from app.repositories.ticket import TicketRepository
+from app.repositories.user import UserRepository
 
 __all__ = [
-    "MovieRecord",
+    "UserRepository",
     "MovieRepository",
-    "SessionRecord",
     "SessionRepository",
-    "TicketRecord",
     "TicketRepository",
 ]

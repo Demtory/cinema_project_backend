@@ -40,18 +40,3 @@ class TicketResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
-
-
-class PriceCalculationRequest(BaseModel):
-    session_id: int = Field(..., ge=1)
-    discount_type: DiscountType = DiscountType.NONE
-
-
-class PriceCalculationResponse(BaseModel):
-    session_id: int
-    base_price: Decimal
-    is_weekend: bool
-    weekend_surcharge_percent: int
-    discount_type: DiscountType
-    discount_percent: int
-    final_price: Decimal
