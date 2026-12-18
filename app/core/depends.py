@@ -3,13 +3,15 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import decode_access_token
 from app.models.user import User
 from app.repositories.movie import MovieRepository
+from app.repositories.refresh_token import RefreshTokenRepository
 from app.repositories.session import SessionRepository
 from app.repositories.ticket import TicketRepository
 from app.repositories.user import UserRepository
+from app.schemas.user import UserRole
 from app.services.auth import AuthService
 from app.services.movie import MovieService
 from app.services.session import SessionService
@@ -21,6 +23,12 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 def get_user_repo(db: AsyncSession = Depends(get_db)) -> UserRepository:
     return UserRepository(db)
+
+
+def get_refresh_token_repo(
+    db: AsyncSession = Depends(get_db),
+) -> RefreshTokenRepository:
+    return RefreshTokenRepository(db)
 
 
 def get_movie_repo(db: AsyncSession = Depends(get_db)) -> MovieRepository:
@@ -37,8 +45,12 @@ def get_ticket_repo(db: AsyncSession = Depends(get_db)) -> TicketRepository:
 
 def get_auth_service(
     user_repo: UserRepository = Depends(get_user_repo),
+    refresh_token_repo: RefreshTokenRepository = Depends(get_refresh_token_repo),
 ) -> AuthService:
-    return AuthService(user_repo=user_repo)
+    return AuthService(
+        user_repo=user_repo,
+        refresh_token_repo=refresh_token_repo,
+    )
 
 
 def get_user_service(
@@ -88,3 +100,9 @@ async def get_current_user(
     if not user:
         raise UnauthorizedError("Пользователь не найден")
     return user
+
+
+async def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != UserRole.ADMIN.value:
+        raise ForbiddenError("Доступ разрешён только администраторам")
+    return current_user

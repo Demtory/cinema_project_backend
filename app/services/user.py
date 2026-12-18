@@ -2,7 +2,7 @@ from app.core.exceptions import ConflictError, NotFoundError
 from app.core.security import hash_password
 from app.models.user import User
 from app.repositories.user import UserRepository
-from app.schemas.user import UserCreate, UserUpdate
+from app.schemas.user import UserCreate, UserRole, UserUpdate
 
 
 class UserService:
@@ -11,12 +11,14 @@ class UserService:
 
     async def get_users(
         self,
+        role: UserRole | None = None,
         search: str | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> dict:
         clean_search = search.strip() if search and search.strip() else None
         items, total = await self.user_repo.get_all(
+            role=role.value if role is not None else None,
             search=clean_search,
             limit=limit,
             offset=offset,
@@ -67,6 +69,7 @@ class UserService:
             username=data.username,
             email=data.email,
             hashed_password=hashed,
+            role=data.role.value if data.role is not None else None,
         )
         if not updated:
             raise NotFoundError(f"Пользователь с id {user_id} не найден")

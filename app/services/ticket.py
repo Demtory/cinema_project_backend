@@ -49,16 +49,19 @@ class TicketService:
 
     async def get_tickets(
         self,
+        current_user_id: int,
+        is_admin: bool = False,
         session_id: int | None = None,
         status: TicketStatus | None = None,
         user_id: int | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> dict:
+        effective_user_id = user_id if is_admin else current_user_id
         items, total = await self.ticket_repo.get_all(
             session_id=session_id,
             status=status,
-            user_id=user_id,
+            user_id=effective_user_id,
             limit=limit,
             offset=offset,
         )
@@ -69,11 +72,16 @@ class TicketService:
             "offset": offset,
         }
 
-    async def get_ticket(self, ticket_id: int, current_user_id: int) -> Ticket:
+    async def get_ticket(
+        self,
+        ticket_id: int,
+        current_user_id: int,
+        is_admin: bool = False,
+    ) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
-        if ticket.user_id != current_user_id:
+        if not is_admin and ticket.user_id != current_user_id:
             raise ForbiddenError("Нет доступа к чужому билету")
         return ticket
 
@@ -119,11 +127,12 @@ class TicketService:
         ticket_id: int,
         data: TicketUpdate,
         current_user_id: int,
+        is_admin: bool = False,
     ) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
-        if ticket.user_id != current_user_id:
+        if not is_admin and ticket.user_id != current_user_id:
             raise ForbiddenError("Нет доступа к чужому билету")
 
         session = await self.session_repo.get_by_id(ticket.session_id)
@@ -168,11 +177,16 @@ class TicketService:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
         return updated
 
-    async def delete_ticket(self, ticket_id: int, current_user_id: int) -> None:
+    async def delete_ticket(
+        self,
+        ticket_id: int,
+        current_user_id: int,
+        is_admin: bool = False,
+    ) -> None:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
             raise NotFoundError(f"Билет с id {ticket_id} не найден")
-        if ticket.user_id != current_user_id:
+        if not is_admin and ticket.user_id != current_user_id:
             raise ForbiddenError("Нет доступа к чужому билету")
 
         await self.ticket_repo.delete(ticket_id)

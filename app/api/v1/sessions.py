@@ -2,7 +2,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.core.depends import get_current_user, get_session_service
+from app.core.depends import get_session_service, require_admin
 from app.models.user import User
 from app.schemas.common import PaginatedResponse
 from app.schemas.session import (
@@ -55,7 +55,7 @@ async def get_session_seats(
 @router.post("", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
 async def create_session(
     data: SessionCreate,
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_admin),
     service: SessionService = Depends(get_session_service),
 ):
     return await service.create_session(data)
@@ -65,7 +65,7 @@ async def create_session(
 async def update_session(
     session_id: int,
     data: SessionUpdate,
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_admin),
     service: SessionService = Depends(get_session_service),
 ):
     return await service.update_session(session_id, data)
@@ -74,7 +74,7 @@ async def update_session(
 @router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_session(
     session_id: int,
-    _: User = Depends(get_current_user),
+    _: User = Depends(require_admin),
     service: SessionService = Depends(get_session_service),
 ):
     await service.delete_session(session_id)

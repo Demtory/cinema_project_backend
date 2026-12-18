@@ -12,11 +12,14 @@ class UserRepository:
 
     async def get_all(
         self,
+        role: str | None = None,
         search: str | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> tuple[list[User], int]:
         conditions = []
+        if role:
+            conditions.append(User.role == role)
         if search:
             pattern = f"%{search}%"
             conditions.append(
@@ -75,6 +78,7 @@ class UserRepository:
         username: str,
         email: str,
         hashed_password: str | None = None,
+        role: str | None = None,
     ) -> User | None:
         user = await self.db.get(User, user_id)
         if not user:
@@ -84,6 +88,8 @@ class UserRepository:
         user.email = email
         if hashed_password is not None:
             user.hashed_password = hashed_password
+        if role is not None:
+            user.role = role
 
         try:
             await self.db.commit()

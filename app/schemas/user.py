@@ -39,6 +39,7 @@ class UserCreate(UserBase):
 
 class UserUpdate(UserBase):
     password: str | None = Field(default=None, min_length=6, max_length=72)
+    role: UserRole | None = None
 
     @field_validator("password")
     @classmethod
