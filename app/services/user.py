@@ -1,4 +1,8 @@
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import (
+    EmailAlreadyExistsException,
+    UserNotFoundException,
+    UsernameAlreadyExistsException,
+)
 from app.core.security import hash_password
 from app.models.user import User
 from app.repositories.user import UserRepository
@@ -33,14 +37,14 @@ class UserService:
     async def get_user(self, user_id: int) -> User:
         user = await self.user_repo.get_by_id(user_id)
         if not user:
-            raise NotFoundError(f"Пользователь с id {user_id} не найден")
+            raise UserNotFoundException(user_id)
         return user
 
     async def create_user(self, data: UserCreate) -> User:
         if await self.user_repo.get_by_email(data.email):
-            raise ConflictError("Пользователь с таким email уже зарегистрирован")
+            raise EmailAlreadyExistsException(data.email)
         if await self.user_repo.get_by_username(data.username):
-            raise ConflictError("Пользователь с таким username уже зарегистрирован")
+            raise UsernameAlreadyExistsException(data.username)
 
         hashed = await hash_password(data.password)
         return await self.user_repo.create(
@@ -53,15 +57,15 @@ class UserService:
     async def update_user(self, user_id: int, data: UserUpdate) -> User:
         user = await self.user_repo.get_by_id(user_id)
         if not user:
-            raise NotFoundError(f"Пользователь с id {user_id} не найден")
+            raise UserNotFoundException(user_id)
 
         by_email = await self.user_repo.get_by_email(data.email)
         if by_email and by_email.id != user_id:
-            raise ConflictError("Пользователь с таким email уже зарегистрирован")
+            raise EmailAlreadyExistsException(data.email)
 
         by_username = await self.user_repo.get_by_username(data.username)
         if by_username and by_username.id != user_id:
-            raise ConflictError("Пользователь с таким username уже зарегистрирован")
+            raise UsernameAlreadyExistsException(data.username)
 
         hashed = await hash_password(data.password) if data.password is not None else None
         updated = await self.user_repo.update(
@@ -72,10 +76,10 @@ class UserService:
             role=data.role.value if data.role is not None else None,
         )
         if not updated:
-            raise NotFoundError(f"Пользователь с id {user_id} не найден")
+            raise UserNotFoundException(user_id)
         return updated
 
     async def delete_user(self, user_id: int) -> None:
         deleted = await self.user_repo.delete(user_id)
         if not deleted:
-            raise NotFoundError(f"Пользователь с id {user_id} не найден")
+            raise UserNotFoundException(user_id)

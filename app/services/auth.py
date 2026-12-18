@@ -1,6 +1,14 @@
 from datetime import datetime, timezone
 
-from app.core.exceptions import ConflictError, ForbiddenError, UnauthorizedError
+from app.core.exceptions import (
+    EmailAlreadyExistsException,
+    ForbiddenException,
+    InvalidCredentialsException,
+    InvalidTokenException,
+    RefreshTokenRevokedException,
+    TokenExpiredException,
+    UsernameAlreadyExistsException,
+)
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -44,9 +52,9 @@ class AuthService:
 
     async def register(self, data: UserCreate) -> User:
         if await self.user_repo.get_by_email(data.email):
-            raise ConflictError("Пользователь с таким email уже зарегистрирован")
+            raise EmailAlreadyExistsException(data.email)
         if await self.user_repo.get_by_username(data.username):
-            raise ConflictError("Пользователь с таким username уже зарегистрирован")
+            raise UsernameAlreadyExistsException(data.username)
 
         hashed = await hash_password(data.password)
         return await self.user_repo.create(
@@ -59,7 +67,7 @@ class AuthService:
     async def login(self, username: str, password: str) -> dict:
         user = await self.user_repo.get_by_username(username.strip())
         if not user or not await verify_password(password, user.hashed_password):
-            raise UnauthorizedError("Неверный логин или пароль")
+            raise InvalidCredentialsException()
 
         return await self._issue_token_pair(user)
 
@@ -69,21 +77,21 @@ class AuthService:
         record = await self.refresh_token_repo.get_by_jti(jti)
 
         if not record:
-            raise UnauthorizedError("Refresh-токен недействителен")
+            raise InvalidTokenException("Refresh-токен недействителен")
         if record.revoked:
             await self.refresh_token_repo.revoke_all_for_user(record.user_id)
-            raise UnauthorizedError("Refresh-токен уже отозван")
+            raise RefreshTokenRevokedException("Refresh-токен уже отозван")
         if record.expires_at <= datetime.now(timezone.utc):
-            raise UnauthorizedError("Срок действия refresh-токена истёк")
+            raise TokenExpiredException("Срок действия refresh-токена истёк")
 
         revoked_now = await self.refresh_token_repo.revoke_if_active(jti)
         if not revoked_now:
             await self.refresh_token_repo.revoke_all_for_user(record.user_id)
-            raise UnauthorizedError("Refresh-токен уже использован")
+            raise RefreshTokenRevokedException("Refresh-токен уже использован")
 
         user = await self.user_repo.get_by_id(record.user_id)
         if not user:
-            raise UnauthorizedError("Пользователь не найден")
+            raise InvalidTokenException("Пользователь не найден")
 
         return await self._issue_token_pair(user)
 
@@ -93,10 +101,10 @@ class AuthService:
         record = await self.refresh_token_repo.get_by_jti(jti)
 
         if not record:
-            raise UnauthorizedError("Refresh-токен недействителен")
+            raise InvalidTokenException("Refresh-токен недействителен")
         if record.user_id != current_user_id:
-            raise ForbiddenError("Нельзя отозвать чужой refresh-токен")
+            raise ForbiddenException("Нельзя отозвать чужой refresh-токен")
 
         revoked_now = await self.refresh_token_repo.revoke_if_active(jti)
         if not revoked_now:
-            raise UnauthorizedError("Refresh-токен уже отозван")
+            raise RefreshTokenRevokedException("Refresh-токен уже отозван")

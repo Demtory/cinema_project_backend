@@ -3,7 +3,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.exceptions import ForbiddenError, UnauthorizedError
+from app.core.exceptions import ForbiddenException, InvalidTokenException
 from app.core.security import decode_access_token
 from app.models.user import User
 from app.repositories.movie import MovieRepository
@@ -94,15 +94,15 @@ async def get_current_user(
     payload = decode_access_token(token)
     user_id = payload.get("user_id")
     if user_id is None:
-        raise UnauthorizedError("Невалидный токен")
+        raise InvalidTokenException("Невалидный токен")
 
     user = await user_repo.get_by_id(user_id)
     if not user:
-        raise UnauthorizedError("Пользователь не найден")
+        raise InvalidTokenException("Пользователь не найден")
     return user
 
 
 async def require_admin(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role != UserRole.ADMIN.value:
-        raise ForbiddenError("Доступ разрешён только администраторам")
+        raise ForbiddenException("Доступ разрешён только администраторам")
     return current_user

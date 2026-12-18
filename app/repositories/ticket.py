@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictError
+from app.core.exceptions import SeatAlreadyBookedException
 from app.models.ticket import Ticket
 from app.schemas.ticket import DiscountType, TicketStatus
 
@@ -87,8 +87,9 @@ class TicketRepository:
         except IntegrityError as exc:
             await self.db.rollback()
             if "uq_tickets_session_seat_booked" in str(exc.orig):
-                raise ConflictError(
-                    f"Место {seat_number} на сеанс {session_id} уже занято"
+                raise SeatAlreadyBookedException(
+                    session_id=session_id,
+                    seat_number=seat_number,
                 )
             raise
         await self.db.refresh(ticket)
@@ -116,8 +117,9 @@ class TicketRepository:
         except IntegrityError as exc:
             await self.db.rollback()
             if "uq_tickets_session_seat_booked" in str(exc.orig):
-                raise ConflictError(
-                    f"Место {seat_number} на сеанс {ticket.session_id} уже занято"
+                raise SeatAlreadyBookedException(
+                    session_id=ticket.session_id,
+                    seat_number=seat_number,
                 )
             raise
         await self.db.refresh(ticket)

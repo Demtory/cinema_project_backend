@@ -6,7 +6,7 @@ import bcrypt
 import jwt
 
 from app.core.config import settings
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import InvalidTokenException, TokenExpiredException
 
 
 def _hash_password_sync(password: str) -> str:
@@ -60,12 +60,12 @@ def _decode_token(token: str, expected_type: str) -> dict:
             algorithms=[settings.TOKEN_ALGORITHM],
         )
     except jwt.ExpiredSignatureError:
-        raise UnauthorizedError("Срок действия токена истёк")
+        raise TokenExpiredException("Срок действия токена истёк")
     except jwt.InvalidTokenError:
-        raise UnauthorizedError("Невалидный токен")
+        raise InvalidTokenException("Невалидный токен")
 
     if payload.get("type") != expected_type:
-        raise UnauthorizedError("Неверный тип токена")
+        raise InvalidTokenException("Неверный тип токена")
     return payload
 
 
@@ -76,5 +76,5 @@ def decode_access_token(token: str) -> dict:
 def decode_refresh_token(token: str) -> dict:
     payload = _decode_token(token, expected_type="refresh")
     if not payload.get("jti") or payload.get("user_id") is None:
-        raise UnauthorizedError("Невалидный refresh-токен")
+        raise InvalidTokenException("Невалидный refresh-токен")
     return payload

@@ -1,12 +1,15 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 
 import app.models  # noqa: F401
 from app.api.v1 import v1_router
 from app.core.database import Base, engine
-from app.core.exceptions import ServiceError
+from app.core.handlers import register_exception_handlers
+from app.core.logging import setup_logging
+from app.middleware.logging import RequestLoggingMiddleware
+
+setup_logging()
 
 
 @asynccontextmanager
@@ -19,16 +22,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Cinema Project Backend", lifespan=lifespan)
 
-
-@app.exception_handler(ServiceError)
-async def service_error_handler(request: Request, exc: ServiceError):
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"detail": exc.message},
-        headers=exc.headers,
-    )
-
-
+app.add_middleware(RequestLoggingMiddleware)
+register_exception_handlers(app)
 app.include_router(v1_router)
 
 

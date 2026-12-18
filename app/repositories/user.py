@@ -2,7 +2,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictError
+from app.core.exceptions import (
+    EmailAlreadyExistsException,
+    UsernameAlreadyExistsException,
+)
 from app.models.user import User
 
 
@@ -66,9 +69,14 @@ class UserRepository:
         self.db.add(user)
         try:
             await self.db.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             await self.db.rollback()
-            raise ConflictError("Пользователь с таким username или email уже существует")
+            err_text = str(exc.orig).lower()
+            if "email" in err_text:
+                raise EmailAlreadyExistsException(email)
+            if "username" in err_text:
+                raise UsernameAlreadyExistsException(username)
+            raise
         await self.db.refresh(user)
         return user
 
@@ -93,9 +101,14 @@ class UserRepository:
 
         try:
             await self.db.commit()
-        except IntegrityError:
+        except IntegrityError as exc:
             await self.db.rollback()
-            raise ConflictError("Пользователь с таким username или email уже существует")
+            err_text = str(exc.orig).lower()
+            if "email" in err_text:
+                raise EmailAlreadyExistsException(email)
+            if "username" in err_text:
+                raise UsernameAlreadyExistsException(username)
+            raise
         await self.db.refresh(user)
         return user
 

@@ -1,7 +1,15 @@
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
-from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import (
+    ForbiddenException,
+    InvalidSeatNumberException,
+    SeatAlreadyBookedException,
+    SessionAlreadyStartedException,
+    SessionNotFoundException,
+    TicketAlreadyCancelledException,
+    TicketNotFoundException,
+)
 from app.models.ticket import Ticket
 from app.repositories.session import SessionRepository
 from app.repositories.ticket import TicketRepository
@@ -80,22 +88,26 @@ class TicketService:
     ) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
-            raise NotFoundError(f"Билет с id {ticket_id} не найден")
+            raise TicketNotFoundException(ticket_id)
         if not is_admin and ticket.user_id != current_user_id:
-            raise ForbiddenError("Нет доступа к чужому билету")
+            raise ForbiddenException("Нет доступа к чужому билету")
         return ticket
 
     async def book_ticket(self, data: TicketCreate, user_id: int) -> Ticket:
         session = await self.session_repo.get_by_id(data.session_id)
         if not session:
-            raise NotFoundError(f"Сеанс с id {data.session_id} не найден")
+            raise SessionNotFoundException(data.session_id)
 
         if session.start_time <= datetime.now(timezone.utc):
-            raise BadRequestError("Нельзя забронировать билет на уже начавшийся сеанс")
+            raise SessionAlreadyStartedException(
+                session_id=session.id,
+                message="Нельзя забронировать билет на уже начавшийся сеанс",
+            )
 
         if data.seat_number < 1 or data.seat_number > session.total_seats:
-            raise BadRequestError(
-                f"Место должно быть в диапазоне от 1 до {session.total_seats}"
+            raise InvalidSeatNumberException(
+                seat_number=data.seat_number,
+                total_seats=session.total_seats,
             )
 
         existing = await self.ticket_repo.get_active_by_session_and_seat(
@@ -103,8 +115,9 @@ class TicketService:
             seat_number=data.seat_number,
         )
         if existing:
-            raise ConflictError(
-                f"Место {data.seat_number} на сеанс {data.session_id} уже занято"
+            raise SeatAlreadyBookedException(
+                session_id=data.session_id,
+                seat_number=data.seat_number,
             )
 
         final_price = self.compute_price(
@@ -131,23 +144,27 @@ class TicketService:
     ) -> Ticket:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
-            raise NotFoundError(f"Билет с id {ticket_id} не найден")
+            raise TicketNotFoundException(ticket_id)
         if not is_admin and ticket.user_id != current_user_id:
-            raise ForbiddenError("Нет доступа к чужому билету")
+            raise ForbiddenException("Нет доступа к чужому билету")
 
         session = await self.session_repo.get_by_id(ticket.session_id)
         if not session:
-            raise NotFoundError(f"Сеанс с id {ticket.session_id} не найден")
+            raise SessionNotFoundException(ticket.session_id)
 
         if session.start_time <= datetime.now(timezone.utc):
-            raise BadRequestError("Нельзя изменить или отменить билет после начала сеанса")
+            raise SessionAlreadyStartedException(
+                session_id=session.id,
+                message="Нельзя изменить или отменить билет после начала сеанса",
+            )
 
         if ticket.status == TicketStatus.CANCELLED and data.status == TicketStatus.CANCELLED:
-            raise BadRequestError("Билет уже отменён")
+            raise TicketAlreadyCancelledException(ticket_id)
 
         if data.seat_number < 1 or data.seat_number > session.total_seats:
-            raise BadRequestError(
-                f"Место должно быть в диапазоне от 1 до {session.total_seats}"
+            raise InvalidSeatNumberException(
+                seat_number=data.seat_number,
+                total_seats=session.total_seats,
             )
 
         if data.status == TicketStatus.BOOKED:
@@ -156,8 +173,9 @@ class TicketService:
                 seat_number=data.seat_number,
             )
             if existing and existing.id != ticket.id:
-                raise ConflictError(
-                    f"Место {data.seat_number} на сеанс {ticket.session_id} уже занято"
+                raise SeatAlreadyBookedException(
+                    session_id=ticket.session_id,
+                    seat_number=data.seat_number,
                 )
 
         final_price = self.compute_price(
@@ -174,7 +192,7 @@ class TicketService:
             status=data.status,
         )
         if not updated:
-            raise NotFoundError(f"Билет с id {ticket_id} не найден")
+            raise TicketNotFoundException(ticket_id)
         return updated
 
     async def delete_ticket(
@@ -185,8 +203,8 @@ class TicketService:
     ) -> None:
         ticket = await self.ticket_repo.get_by_id(ticket_id)
         if not ticket:
-            raise NotFoundError(f"Билет с id {ticket_id} не найден")
+            raise TicketNotFoundException(ticket_id)
         if not is_admin and ticket.user_id != current_user_id:
-            raise ForbiddenError("Нет доступа к чужому билету")
+            raise ForbiddenException("Нет доступа к чужому билету")
 
         await self.ticket_repo.delete(ticket_id)

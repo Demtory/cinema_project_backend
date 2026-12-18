@@ -1,11 +1,17 @@
 from datetime import datetime, timedelta, timezone
 
+from app.core.exceptions import (
+    InvalidDateRangeException,
+    InvalidSeatsCountException,
+    MovieNotFoundException,
+    SessionNotFoundException,
+    SessionTimeConflictException,
+)
 from app.models.session import Session
 from app.repositories.movie import MovieRepository
 from app.repositories.session import SessionRepository
 from app.repositories.ticket import TicketRepository
 from app.schemas.session import SessionCreate, SessionSeatsResponse, SessionUpdate
-from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 
 CLEANING_BUFFER_MINUTES = 15
 
@@ -43,7 +49,7 @@ class SessionService:
         utc_to = self._to_utc(date_to)
 
         if utc_from is not None and utc_to is not None and utc_from > utc_to:
-            raise BadRequestError("date_from не может быть позже date_to")
+            raise InvalidDateRangeException()
 
         items, total = await self.session_repo.get_all(
             movie_id=movie_id,
@@ -63,13 +69,13 @@ class SessionService:
     async def get_session(self, session_id: int) -> Session:
         session = await self.session_repo.get_by_id(session_id)
         if not session:
-            raise NotFoundError(f"Сеанс с id {session_id} не найден")
+            raise SessionNotFoundException(session_id)
         return session
 
     async def create_session(self, data: SessionCreate) -> Session:
         movie = await self.movie_repo.get_by_id(data.movie_id)
         if not movie:
-            raise NotFoundError(f"Фильм с id {data.movie_id} не найден")
+            raise MovieNotFoundException(data.movie_id)
 
         await self._check_hall_overlap(
             hall_name=data.hall_name,
@@ -81,18 +87,19 @@ class SessionService:
     async def update_session(self, session_id: int, data: SessionUpdate) -> Session:
         existing = await self.session_repo.get_by_id(session_id)
         if not existing:
-            raise NotFoundError(f"Сеанс с id {session_id} не найден")
+            raise SessionNotFoundException(session_id)
 
         movie = await self.movie_repo.get_by_id(data.movie_id)
         if not movie:
-            raise NotFoundError(f"Фильм с id {data.movie_id} не найден")
+            raise MovieNotFoundException(data.movie_id)
 
         active_tickets = await self.ticket_repo.get_active_by_session(session_id)
         if active_tickets:
             max_booked_seat = max(ticket.seat_number for ticket in active_tickets)
             if data.total_seats < max_booked_seat:
-                raise BadRequestError(
-                    f"Нельзя уменьшить число мест до {data.total_seats}: уже занято место {max_booked_seat}"
+                raise InvalidSeatsCountException(
+                    requested_seats=data.total_seats,
+                    max_booked_seat=max_booked_seat,
                 )
 
         await self._check_hall_overlap(
@@ -104,13 +111,13 @@ class SessionService:
 
         updated = await self.session_repo.update(session_id, data)
         if not updated:
-            raise NotFoundError(f"Сеанс с id {session_id} не найден")
+            raise SessionNotFoundException(session_id)
         return updated
 
     async def delete_session(self, session_id: int) -> None:
         deleted = await self.session_repo.delete(session_id)
         if not deleted:
-            raise NotFoundError(f"Сеанс с id {session_id} не найден")
+            raise SessionNotFoundException(session_id)
 
     async def get_session_seats(self, session_id: int) -> SessionSeatsResponse:
         session = await self.get_session(session_id)
@@ -150,6 +157,7 @@ class SessionService:
             )
 
             if start_time < other_end and other.start_time < new_end:
-                raise ConflictError(
-                    f"Зал '{hall_name}' занят в это время (пересечение с сеансом id={other.id})"
+                raise SessionTimeConflictException(
+                    hall_name=hall_name,
+                    conflict_session_id=other.id,
                 )
